@@ -7,8 +7,8 @@ const CFG = {
   pageSize: 24,
   rowSize: 18,
   kinds: {
-    main:  { bases: ['/api/', '/api2/'], label: 'Phim' },
-    adult: { bases: ['/api3/'],          label: '18+' }
+    main:  { bases: ['/api', '/api2'], label: 'Phim' },
+    adult: { bases: ['/api3'],          label: '18+' }
   },
   // nguồn 18+ có vài mục không phù hợp -> ẩn khỏi danh mục
   hideAdultCats: ['14'],
