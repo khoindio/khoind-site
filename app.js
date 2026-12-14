@@ -8,7 +8,8 @@ const CFG = {
   rowSize: 18,
   kinds: {
     main:  { bases: ['/api', '/api2'], label: 'Phim' },
-    adult: { bases: ['/api3'],          label: '18+' }
+    adult: { bases: ['/api3'],          label: '18+' },
+    vn:    { bases: ['/api4'],          label: 'Việt' }
   },
   // nguồn 18+ có vài mục không phù hợp -> ẩn khỏi danh mục
   hideAdultCats: ['14'],
@@ -46,8 +47,8 @@ function toast(msg) {
 }
 
 /* ── gọi nguồn dữ liệu (tự chuyển tuyến khi nguồn chính lỗi) ── */
-const LINE = { main: 0, adult: 0 };
-const DEAD = { main: new Set(), adult: new Set() };
+const LINE = { main: 0, adult: 0, vn: 0 };
+const DEAD = { main: new Set(), adult: new Set(), vn: new Set() };
 
 async function api(kind, params) {
   const cfg = CFG.kinds[kind] || CFG.kinds.main;
@@ -68,7 +69,7 @@ async function api(kind, params) {
       const r = await fetch(u.toString(), { headers: { Accept: 'application/json' }, cache: 'no-store' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const d = await r.json();
-      if (!d || (d.code !== 1 && !d.list && !d.class)) throw new Error('payload');
+      if (!d || (d.code !== 1 && !d.list && !d.class && d.status !== true && d.status !== 'success')) throw new Error('payload');
       LINE[kind] = idx;
       return d;
     } catch (e) {
@@ -146,6 +147,70 @@ function norm(v, kind) {
 
 /* ── danh mục ───────────────────────────── */
 const CATS = { main: null, adult: null };
+
+/* ── nguồn Việt Nam (phimapi, API khác cấu trúc) ── */
+const VN_CDN = 'https://phimimg.com';
+const fixVnPic = u => {
+  if (!u) return '';
+  u = String(u).trim();
+  if (u.startsWith('//')) return 'https:' + u;
+  if (!/^https?:/i.test(u)) return VN_CDN + '/' + u.replace(/^\//, '');
+  return u.replace(/^http:\/\//i, 'https://');
+};
+const vnEps = it => {
+  const out = [];
+  (it.episodes || []).forEach(srv => {
+    const eps = (srv.server_data || []).map(e => {
+      const url = e.link_m3u8 || e.link_embed || '';
+      return url ? { name: (e.name || '').trim() || 'Tập', url } : null;
+    }).filter(Boolean);
+    if (eps.length) out.push({ server: srv.server_name || 'Vietsub', eps });
+  });
+  return out;
+};
+
+async function vnApi(path, params = {}) {
+  const u = new URL('/api4/' + path.replace(/^\//, ''), location.origin);
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== null && v !== undefined && v !== '') u.searchParams.set(k, v);
+  });
+  const r = await fetch(u.toString(), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const d = await r.json();
+  if (!d || (d.status !== true && d.status !== 'success') || !d.data) throw new Error('payload');
+  return d.data;
+}
+
+function normVn(it) {
+  return {
+    id: it.slug || it._id || '',
+    kind: 'vn',
+    name: (it.name || '').trim() || 'Không tên',
+    pic: fixVnPic(it.poster_url || it.thumb_url),
+    cat: Array.isArray(it.category) ? it.category.map(c => c.name).join(', ') : '',
+    year: String(it.year || ''),
+    area: Array.isArray(it.country) ? it.country.map(c => c.name).join(', ') : '',
+    rem: it.episode_current || '',
+    score: (it.tmdb && it.tmdb.vote_average) || (it.imdb && it.imdb.vote_average) || 0,
+    actor: Array.isArray(it.actor) ? it.actor.join(', ') : '',
+    director: Array.isArray(it.director) ? it.director.join(', ') : '',
+    time: (it.modified && it.modified.time) || '',
+    type: it.type || 'single'
+  };
+}
+
+const VN_ROWS = [
+  { path: 'danh-sach/phim-moi-cap-nhat', title: 'Việt · Mới cập nhật', href: '#/danh-sach-vn?slug=phim-moi-cap-nhat&title=M%E1%BB%9Bi%20c%E1%BA%ADp%20nh%E1%BA%ADt' },
+  { path: 'danh-sach/phim-le',           title: 'Việt · Phim lẻ',      href: '#/danh-sach-vn?slug=phim-le&title=Phim%20l%E1%BA%BB' },
+  { path: 'danh-sach/phim-bo',           title: 'Việt · Phim bộ',      href: '#/danh-sach-vn?slug=phim-bo&title=Phim%20b%E1%BB%99' },
+  { path: 'danh-sach/tv-shows',          title: 'Việt · TV Shows',     href: '#/danh-sach-vn?slug=tv-shows&title=TV%20Shows' },
+  { path: 'danh-sach/hoat-hinh',         title: 'Việt · Hoạt hình',    href: '#/danh-sach-vn?slug=hoat-hinh&title=Ho%E1%BA%A1t%20h%C3%ACnh' }
+];
+
+async function vnRow(path, limit = CFG.rowSize) {
+  const d = await vnApi(path, { page: 1, limit });
+  return (d.items || []).map(normVn).filter(x => x.pic);
+}
 
 async function loadCats(kind) {
   if (CATS[kind]) return CATS[kind];
@@ -316,7 +381,7 @@ const timeAgo = ts => {
 /* ── thẻ phim ───────────────────────────── */
 function card(v) {
   const fav = isFav(v);
-  return `<a class="card" href="#/phim/${encodeURIComponent(v.id)}?k=${v.kind}" data-card="${esc(favKey(v))}">
+  return `<a class="card" href="#/${v.kind === 'vn' ? 'phim-vn' : 'phim'}/${encodeURIComponent(v.id)}?k=${v.kind}" data-card="${esc(favKey(v))}">
     <div class="thumb">
       ${v.rem ? `<span class="badge badge-ep">${esc(v.rem.slice(0, 18))}</span>` : ''}
       <img data-src="${esc(v.pic)}" alt="${esc(v.name)}" loading="lazy">
@@ -377,18 +442,20 @@ async function viewHome() {
     groupFetch('main', 1, { per: 9 }).catch(() => []),
     groupFetch('main', 2, { per: 9 }).catch(() => []),
     groupFetch('main', 4, { per: 9 }).catch(() => []),
+    vnRow('danh-sach/phim-moi-cap-nhat', 12).catch(() => []),
     adultOK ? api('adult', { ac: 'videolist', pg: 1, pagesize: CFG.rowSize }).catch(() => null) : null
   ];
-  const [dNew, le, bo, hh, d18] = await Promise.all(jobs);
+  const [dNew, le, bo, hh, vnNewRaw, d18] = await Promise.all(jobs);
 
   const pick = d => (d && d.list ? d.list.map(x => norm(x, d === d18 ? 'adult' : 'main')) : []);
   const newer = pick(dNew);
+  const vnNew = Array.isArray(vnNewRaw) ? vnNewRaw : [];
   if (!newer.length) {
     view.innerHTML = stateBox('Chưa tải được phim', 'Nguồn dữ liệu đang bận, thử lại sau ít giây.', '<button class="btn primary" style="margin-top:.8rem" data-retry>Thử lại</button>');
     return;
   }
   const p18 = d18 ? pick(d18) : [];
-  [newer, le, bo, hh, p18].forEach(remember);
+  [newer, le, bo, hh, p18, vnNew].forEach(remember);
 
   const heroFilm = newer.find(v => v.pic && v.rem) || newer.find(v => v.pic) || newer[0];
   const heroBg = heroFilm.pic
@@ -410,7 +477,7 @@ async function viewHome() {
         </div>
         <p class="hero-desc">${esc(heroFilm.name)} — bấm xem là chạy, chọn tập ngay bên dưới trình phát. Toàn bộ phim trên khoind đều xem trực tiếp, không cần cài app.</p>
         <div class="hero-btns">
-          <a class="btn primary" href="#/phim/${encodeURIComponent(heroFilm.id)}?k=${heroFilm.kind}">
+          <a class="btn primary" href="#/${heroFilm.kind === 'vn' ? 'phim-vn' : 'phim'}/${encodeURIComponent(heroFilm.id)}?k=${heroFilm.kind}">
             <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> Xem ngay
           </a>
           <button class="btn ghost" type="button" data-fav="${esc(favKey(heroFilm))}">
@@ -424,6 +491,7 @@ async function viewHome() {
     ${rowBlock('Phim lẻ', le, '#/danh-sach?k=main&g=1')}
     ${rowBlock('Phim bộ', bo, '#/danh-sach?k=main&g=2')}
     ${rowBlock('Hoạt hình', hh, '#/danh-sach?k=main&g=4')}
+    ${vnNew.length ? rowBlock('Phim lậu Việt · thuyết minh / vietsub', vnNew, '#/danh-sach-vn?slug=phim-moi-cap-nhat&title=M%E1%BB%9Bi%20c%E1%BA%ADp%20nh%E1%BA%ADt') : ''}
     ${p18.length ? rowBlock('Phim 18+ mới nhất', p18, '#/danh-sach?k=adult&c=0') : ''}
     ${!adultOK ? `<section class="sec pad">
       <div class="info-block" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap">
@@ -543,26 +611,191 @@ async function viewSearch(q) {
   const adultOK = DB.get(K.adult, false);
   const jobs = [
     api('main', { ac: 'videolist', wd: kw, pagesize: 30 }).catch(() => null),
-    adultOK ? api('adult', { ac: 'videolist', wd: kw, pagesize: 30 }).catch(() => null) : null
+    adultOK ? api('adult', { ac: 'videolist', wd: kw, pagesize: 30 }).catch(() => null) : null,
+    vnApi('tim-kiem', { keyword: kw, limit: 30 }).catch(() => null)
   ];
-  const [m, a] = await Promise.all(jobs);
+  const [m, a, v] = await Promise.all(jobs);
   const mainList = m && m.list ? m.list.map(x => norm(x, 'main')) : [];
   const adultList = a && a.list ? a.list.map(x => norm(x, 'adult')) : [];
-  remember(mainList); remember(adultList);
+  const vnList = v && v.items ? v.items.map(normVn).filter(x => x.pic) : [];
+  remember(mainList); remember(adultList); remember(vnList);
 
   view.innerHTML = `
     <div class="wrap-page">
       <div class="crumb"><a href="#/">Trang chủ</a><span class="sep">/</span><span>Tìm kiếm</span></div>
       <h1 class="page-title">Kết quả cho “${esc(kw)}”</h1>
-      <p class="page-sub">${num(mainList.length + adultList.length)} kết quả</p>
+      <p class="page-sub">${num(mainList.length + adultList.length + vnList.length)} kết quả</p>
+      ${vnList.length ? `<div class="sec-hd" style="padding-inline:0"><h2>Phim Việt (thuyết minh / vietsub)</h2><span class="meta">${num(vnList.length)} phim</span></div>${gridHtml(vnList)}` : ''}
       ${mainList.length ? `<div class="sec-hd" style="padding-inline:0"><h2>Phim tổng hợp</h2><span class="meta">${num(mainList.length)} phim</span></div>${gridHtml(mainList)}` : ''}
       ${adultList.length ? `<div class="sec-hd" style="padding-inline:0;margin-top:2rem"><h2>Phim 18+</h2><span class="meta">${num(adultList.length)} phim</span></div>${gridHtml(adultList)}` : ''}
-      ${!mainList.length && !adultList.length ? stateBox('Không tìm thấy phim nào', 'Thử từ khoá ngắn hơn, hoặc tên tiếng Anh / tiếng Trung của phim.') : ''}
+      ${!mainList.length && !adultList.length && !vnList.length ? stateBox('Không tìm thấy phim nào', 'Thử từ khoá ngắn hơn, hoặc tên tiếng Anh / tiếng Trung của phim.') : ''}
     </div>`;
   bindLazy(view);
 }
 
 /* ── trang chi tiết + trình phát ────────── */
+async function viewDetailVn(slug) {
+  const view = $('#view');
+  view.innerHTML = `<div class="wrap-page">${skeleton(6)}</div>`;
+
+  let d = null;
+  try { d = await vnApi('phim/' + encodeURIComponent(slug)); } catch (_) {}
+  const it = d && d.item;
+  if (!it) {
+    view.innerHTML = `<div class="wrap-page">${stateBox('Không mở được phim này', 'Nguồn dữ liệu đang bận, thử lại sau ít giây.',
+      '<button class="btn primary" style="margin-top:.8rem" data-retry>Thử lại</button>')}</div>`;
+    return;
+  }
+
+  const item = normVn(it);
+  remember([item]);
+  curItem = item;
+  const groups = vnEps(it);
+  curGroups = groups;
+
+  const hist = DB.get(K.hist, []).find(h => favKey(h) === favKey(item));
+  let startEp = 0;
+  if (hist && hist.epIndex > 0 && groups[0] && hist.epIndex < groups[0].eps.length) startEp = hist.epIndex;
+
+  const fav = isFav(item);
+  const intro = String(it.content || '').replace(/<[^>]+>/g, '').trim();
+  const cdn = d.APP_DOMAIN_CDN_IMAGE || VN_CDN;
+
+  view.innerHTML = `
+    <div class="detail">
+      <div class="dt-bg">${item.pic ? `<img src="${esc(item.pic)}" alt="" style="filter:blur(22px) brightness(.6);transform:scale(1.15)">` : ''}</div>
+      <div class="dt-top">
+        <div class="dt-poster"><img src="${esc(item.pic)}" alt="${esc(item.name)}"></div>
+        <div class="dt-info">
+          <h1>${esc(item.name)}</h1>
+          ${it.origin_name && it.origin_name !== item.name ? `<p style="color:var(--text-3);margin:.2rem 0 .4rem">${esc(it.origin_name)}</p>` : ''}
+          <div class="dt-tags">
+            ${item.score ? `<span class="dt-score">★ ${Number(item.score).toFixed(1)}</span>` : ''}
+            ${item.year ? `<span>${esc(item.year)}</span>` : ''}
+            ${it.lang ? `<span class="chip-line">${esc(it.lang)}</span>` : ''}
+            ${it.quality ? `<span class="chip-line">${esc(it.quality)}</span>` : ''}
+            ${item.rem ? `<span class="chip-line">${esc(item.rem)}</span>` : ''}
+          </div>
+          <div class="dt-btns">
+            ${groups.length ? `<button class="btn primary" type="button" id="playTop">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg> ${hist ? 'Xem tiếp' : 'Xem phim'}
+            </button>` : ''}
+            <button class="btn ghost" type="button" data-fav="${esc(favKey(item))}">
+              <svg viewBox="0 0 24 24" fill="${fav ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.5-1.5 2.5-3.2 2.5-5.2A4.8 4.8 0 0 0 16.7 4c-1.7 0-3.2.9-4.7 2.6C10.5 4.9 9 4 7.3 4A4.8 4.8 0 0 0 2.5 8.8c0 2 1 3.7 2.5 5.2L12 21z"/></svg>
+              <span class="fav-label">${fav ? 'Đã yêu thích' : 'Yêu thích'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dt-body">
+        <div class="player-shell">
+          <video id="video" controls playsinline preload="metadata" poster="${esc(item.pic)}"></video>
+          <div id="pload" class="pfall" hidden><div class="spin"></div><small style="color:var(--text-3)">Đang tải phim…</small></div>
+          <div class="pfall" id="pfall" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg>
+            <p id="pfWhy">Tập này không mở được</p>
+            <small id="pfTip">Nguồn phim đang lỗi — chọn tập khác hoặc mở bằng trình phát ngoài.</small>
+            <div class="pf-btns"><a id="pfLink" href="#" target="_blank" rel="noopener">Mở bằng trình phát ngoài</a></div>
+          </div>
+        </div>
+
+        ${groups.length ? `<div class="eps-block" id="epsBlock">${renderEpisodes(groups, 0, startEp)}</div>`
+          : `<div class="info-block" style="margin-top:1rem"><p>Phim này hiện chưa có đường dẫn phát. Bạn thử phim khác nhé.</p></div>`}
+
+        <div class="info-block">
+          <h3>Nội dung phim</h3>
+          <p>${intro ? esc(intro) : 'Nguồn chưa cập nhật mô tả cho phim này.'}</p>
+          <div class="info-grid">
+            ${item.director ? `<div class="info-item"><b>Đạo diễn</b>${esc(item.director)}</div>` : ''}
+            ${item.actor ? `<div class="info-item"><b>Diễn viên</b>${esc(item.actor)}</div>` : ''}
+            ${item.year ? `<div class="info-item"><b>Năm</b>${esc(item.year)}</div>` : ''}
+            ${item.area ? `<div class="info-item"><b>Quốc gia</b>${esc(item.area)}</div>` : ''}
+            ${item.cat ? `<div class="info-item"><b>Thể loại</b>${esc(item.cat)}</div>` : ''}
+            ${it.time ? `<div class="info-item"><b>Thời lượng</b>${esc(it.time)}</div>` : ''}
+          </div>
+        </div>
+
+        <div class="cm-block">
+          <h3>
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.4-4.2A8 8 0 1 1 21 12z"/></svg>
+            Bình luận <span id="cmCount"></span>
+          </h3>
+          <div class="cm-form">
+            <textarea id="cmBody" placeholder="${currentUser() ? 'Viết cảm nhận của bạn về phim…' : 'Đăng nhập để bình luận…'}"></textarea>
+            <button class="btn primary sm" type="button" id="cmSend">Gửi</button>
+          </div>
+          <div class="cm-list" id="cmList"></div>
+        </div>
+      </div>
+    </div>`;
+
+  curCmKey = favKey(item);
+  renderComments(curCmKey);
+
+  if (groups.length) {
+    const firstEp = groups[0].eps[startEp];
+    const btn = $('#playTop');
+    if (btn) btn.addEventListener('click', () => startPlay(firstEp.url, firstEp.name, startEp));
+  }
+}
+
+async function viewListVn(q) {
+  const view = $('#view');
+  const slug = q.get('slug') || 'phim-moi-cap-nhat';
+  const title = q.get('title') || 'Phim Việt';
+  const p = Math.max(1, parseInt(q.get('p') || '1', 10));
+  const kw = (q.get('q') || '').trim();
+  const limit = CFG.pageSize;
+
+  view.innerHTML = `<div class="wrap-page"><div class="page-title">Đang tải…</div></div>`;
+  let d = null;
+  try {
+    d = kw
+      ? await vnApi('tim-kiem', { keyword: kw, page: p, limit })
+      : await vnApi('danh-sach/' + slug, { page: p, limit });
+  } catch (_) {}
+  const items = d && d.items ? d.items.map(normVn).filter(x => x.pic) : [];
+  const pg = (d && d.params && d.params.pagination) || {};
+  const pages = Math.max(1, parseInt(pg.totalPages || 1, 10));
+  const total = parseInt(pg.totalItems || items.length, 10);
+  remember(items);
+
+  const href = o => '#/danh-sach-vn?' + new URLSearchParams(o).toString();
+  let pager = '';
+  if (pages > 1) {
+    const nums = [];
+    const from = Math.max(1, p - 2), to = Math.min(pages, p + 2);
+    for (let i = from; i <= to; i++) nums.push(i);
+    const pageHref = n => href(kw ? { q: kw, p: n } : { slug, title, p: n });
+    pager = `<div class="pager">
+      ${p > 1 ? `<a class="btn sm ghost" href="${pageHref(p - 1)}">‹ Trước</a>` : ''}
+      ${nums.map(n => `<a class="btn sm ${n === p ? 'primary' : 'ghost'}" href="${pageHref(n)}">${n}</a>`).join('')}
+      ${p < pages ? `<a class="btn sm ghost" href="${pageHref(p + 1)}">Sau ›</a>` : ''}
+      <span class="info">Trang ${p}/${num(pages)}</span>
+    </div>`;
+  }
+
+  view.innerHTML = `
+    <div class="wrap-page">
+      <div class="crumb"><a href="#/">Trang chủ</a><span class="sep">/</span><span>Phim Việt</span><span class="sep">/</span><span>${esc(title)}</span></div>
+      <h1 class="page-title">${kw ? 'Kết quả: ' + esc(kw) : esc(title)} <span class="meta" style="font-size:.85rem;color:var(--text-3)">· nguồn Việt, thuyết minh / vietsub</span></h1>
+      <p class="page-sub">${num(total)} phim</p>
+      <div class="filters">
+        <div class="fgroup"><span class="fl">Mục</span><div class="chips">
+          <a class="chip${slug === 'phim-moi-cap-nhat' ? ' on' : ''}" href="${href({ slug: 'phim-moi-cap-nhat', title: 'Mới cập nhật' })}">Mới cập nhật</a>
+          <a class="chip${slug === 'phim-le' ? ' on' : ''}" href="${href({ slug: 'phim-le', title: 'Phim lẻ' })}">Phim lẻ</a>
+          <a class="chip${slug === 'phim-bo' ? ' on' : ''}" href="${href({ slug: 'phim-bo', title: 'Phim bộ' })}">Phim bộ</a>
+          <a class="chip${slug === 'tv-shows' ? ' on' : ''}" href="${href({ slug: 'tv-shows', title: 'TV Shows' })}">TV Shows</a>
+          <a class="chip${slug === 'hoat-hinh' ? ' on' : ''}" href="${href({ slug: 'hoat-hinh', title: 'Hoạt hình' })}">Hoạt hình</a>
+        </div></div>
+      </div>
+      ${items.length ? `<div class="grid">${cardRow(items)}</div>` : stateBox('Chưa có phim ở mục này', 'Thử trang khác hoặc mục khác.')}
+      ${pager}
+    </div>`;
+  bindLazy(view);
+}
+
 const parseEps = v => {
   const froms = String(v.vod_play_from || '').split('$$$');
   const blocks = String(v.vod_play_url || '').split('$$$');
@@ -871,7 +1104,7 @@ function viewHist() {
     <h1 class="page-title">Lịch sử xem</h1>
     <p class="page-sub">${num(list.length)} phim đã xem gần đây</p>
     ${list.length ? `<div class="grid">${list.map(v => `
-      <a class="card" href="#/phim/${encodeURIComponent(v.id)}?k=${v.kind}">
+      <a class="card" href="#/${v.kind === 'vn' ? 'phim-vn' : 'phim'}/${encodeURIComponent(v.id)}?k=${v.kind}">
         <div class="thumb">
           ${v.ep ? `<span class="badge badge-ep">${esc(String(v.ep).slice(0, 16))}</span>` : ''}
           <img data-src="${esc(v.pic)}" alt="${esc(v.name)}" loading="lazy">
@@ -1062,6 +1295,7 @@ function route() {
     const k = q.get('k') === 'adult' ? '18' : (gq === '2' ? 'bo' : gq === '1' ? 'le' : gq === '4' ? 'hh' : '');
     const n = $(`#nav a[data-nav="${k}"]`); if (n) n.classList.add('on');
   }
+  if (head === 'danh-sach-vn' || head === 'phim-vn') { const n = $('#nav a[data-nav="vn"]'); if (n) n.classList.add('on'); }
 
   clearPlayer();
   curItem = null;
@@ -1069,7 +1303,9 @@ function route() {
 
   if (!head) return viewHome();
   if (head === 'phim') return viewDetail(decodeURIComponent(parts[1] || ''), q.get('k') === 'adult' ? 'adult' : 'main');
+  if (head === 'phim-vn') return viewDetailVn(decodeURIComponent(parts[1] || ''));
   if (head === 'danh-sach') return viewList(q);
+  if (head === 'danh-sach-vn') return viewListVn(q);
   if (head === 'tim-kiem') return viewSearch(q);
   if (head === 'yeu-thich') return viewFavs();
   if (head === 'lich-su') return viewHist();

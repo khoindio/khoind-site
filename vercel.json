@@ -5,6 +5,8 @@
     { "source": "/api2", "destination": "/api/index?src=api2" },
     { "source": "/api2/:path*", "destination": "/api/index?src=api2" },
     { "source": "/api3", "destination": "/api/index?src=api3" },
-    { "source": "/api3/:path*", "destination": "/api/index?src=api3" }
+    { "source": "/api3/:path*", "destination": "/api/index?src=api3" },
+    { "source": "/api4", "destination": "/api/vn?_path=" },
+    { "source": "/api4/:path*", "destination": "/api/vn?_path=:path*" }
   ]
 }
