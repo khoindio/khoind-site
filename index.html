@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08080a">
+<title>khoind — Xem phim online, phim lẻ, phim bộ, hoạt hình</title>
+<meta name="description" content="khoind — kho phim online xem là chạy: phim lẻ, phim bộ, hoạt hình, phim mới cập nhật mỗi ngày. Chọn tập, xem trên điện thoại hay máy tính đều mượt.">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="hd" id="hd">
+  <div class="hd-in">
+    <a class="brand" href="#/" aria-label="khoind — trang chủ">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="4.5" width="19" height="15" rx="3.2"/><path d="M10.2 9.2 15 12l-4.8 2.8z" fill="currentColor" stroke="none"/>
+        </svg>
+      </span>
+      <span class="brand-txt"><b>khoind</b><i>PHIM ONLINE</i></span>
+    </a>
+
+    <nav class="nav" id="nav" aria-label="Danh mục chính">
+      <a href="#/" data-nav="home">Trang chủ</a>
+      <a href="#/danh-sach?k=main&g=1" data-nav="le">Phim lẻ</a>
+      <a href="#/danh-sach?k=main&g=2" data-nav="bo">Phim bộ</a>
+      <a href="#/danh-sach?k=main&g=4" data-nav="hh">Hoạt hình</a>
+      <a href="#/danh-sach?k=adult&c=0" data-nav="18" class="nav-18">18+</a>
+    </nav>
+
+    <form class="search" id="searchForm" role="search">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>
+      </svg>
+      <input id="q" type="search" placeholder="Tìm phim, diễn viên…" autocomplete="off" aria-label="Tìm phim">
+      <button type="button" class="clr" id="clr" aria-label="Xoá" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </form>
+
+    <div class="hd-actions">
+      <a class="icon-btn" href="#/yeu-thich" aria-label="Phim yêu thích" title="Phim yêu thích">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.5-1.5 2.5-3.2 2.5-5.2A4.8 4.8 0 0 0 16.7 4c-1.7 0-3.2.9-4.7 2.6C10.5 4.9 9 4 7.3 4A4.8 4.8 0 0 0 2.5 8.8c0 2 1 3.7 2.5 5.2L12 21z"/></svg>
+      </a>
+      <a class="icon-btn" href="#/lich-su" aria-label="Lịch sử xem" title="Lịch sử xem">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.8"/></svg>
+      </a>
+      <a class="account-btn" href="#/tai-khoan" id="accBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 20c.6-3.6 3.6-5.6 7.2-5.6s6.6 2 7.2 5.6"/></svg>
+        <span id="accName">Đăng nhập</span>
+      </a>
+      <button class="menu-btn" id="menuBtn" aria-label="Mở menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="view" role="main"></main>
+
+<footer class="ft">
+  <div class="ft-in">
+    <div class="ft-brand">
+      <span class="brand-mark sm" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2.5" y="4.5" width="19" height="15" rx="3.2"/><path d="M10.2 9.2 15 12l-4.8 2.8z" fill="currentColor" stroke="none"/>
+        </svg>
+      </span>
+      <b>khoind</b>
+    </div>
+    <nav class="ft-links">
+      <a href="#/danh-sach?k=main&c=0">Tất cả phim</a>
+      <a href="#/yeu-thich">Yêu thích</a>
+      <a href="#/lich-su">Lịch sử</a>
+      <a href="#/tai-khoan">Tài khoản</a>
+      <a href="#/quan-tri">Quản trị</a>
+    </nav>
+    <p class="ft-note">Nội dung tổng hợp từ nguồn công khai trên internet, chỉ mang tính tham khảo. Trang không lưu trữ tệp phim trên máy chủ của mình.</p>
+  </div>
+</footer>
+
+<!-- Xác nhận 18+ -->
+<div class="modal" id="adultModal" hidden>
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="adultTitle">
+    <h3 id="adultTitle">Nội dung người lớn</h3>
+    <p>Khu vực này chỉ dành cho người <b>đủ 18 tuổi</b>. Bạn xác nhận mình đã đủ 18 tuổi và tự nguyện xem nội dung này?</p>
+    <div class="modal-btns">
+      <button class="btn ghost" id="adultNo" type="button">Không, quay lại</button>
+      <button class="btn primary" id="adultYes" type="button">Tôi đã đủ 18 tuổi</button>
+    </div>
+  </div>
+</div>
+
+<!-- Thông báo nhỏ -->
+<div class="toast" id="toast" hidden></div>
+
+<script src="/hls.min.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
